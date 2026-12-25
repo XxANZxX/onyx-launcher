@@ -21,6 +21,7 @@ const resourceDir = app.isPackaged ? process.resourcesPath : path.join(__dirname
 const config = {
   name: 'Оникс', manifestUrls: [], microsoftClientId: '', links: {},
   ...JSON.parse(fs.readFileSync(path.join(resourceDir, 'launcher.config.json'), 'utf8')),
+  ...(app.isPackaged ? {} : global.onyxDevConfig), // подставляет tools/demo, у игроков не работает
 };
 
 const totalMemory = Math.floor(os.totalmem() / 1024 / 1024);

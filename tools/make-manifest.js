@@ -45,14 +45,14 @@ async function modrinthLinks(hashes) {
   return links;
 }
 
-async function makePack(dir, { modrinth = false } = {}) {
+async function makePack(dir, { modrinth = false, write = true } = {}) {
   const filesDir = path.join(dir, 'files');
   const once = new Set(DEFAULT_ONCE);
   const extra = await fs.readFile(path.join(dir, 'once.txt'), 'utf8').catch(() => '');
   extra.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('#')).forEach((l) => once.add(l));
 
   const files = [];
-  for (const rel of await walk(filesDir)) {
+  for (const rel of await walk(filesDir).catch((e) => { if (e.code === 'ENOENT' && !write) return []; throw e; })) {
     if (!safeRelative(rel)) throw new Error(`Переименуй файл, такое имя не подойдёт для Windows: ${rel}`);
     const full = path.join(filesDir, ...rel.split('/'));
     const { size } = await fs.stat(full);
@@ -68,7 +68,7 @@ async function makePack(dir, { modrinth = false } = {}) {
   const big = files.filter((f) => f.size > GITHUB_LIMIT && !f.url);
   const pack = { format: 1, version: new Date().toISOString().slice(0, 16), managed: ['mods'], files };
   parsePack(pack, 'https://example.com/pack.json');
-  await fs.writeFile(path.join(dir, 'pack.json'), `${JSON.stringify(pack, null, 1)}\n`);
+  if (write) await fs.writeFile(path.join(dir, 'pack.json'), `${JSON.stringify(pack, null, 1)}\n`);
   return { pack, big };
 }
 

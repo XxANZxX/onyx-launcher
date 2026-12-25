@@ -8,6 +8,7 @@
 - [Сборка модов, которая скачивается сама](docs/modpack.md)
 - [Подключить вход через Microsoft](docs/microsoft.md)
 - [Инструкция для игроков](docs/players.md)
+- [Локальная разработка](docs/development.md)
 
 ## Запуск через GitHub
 
@@ -93,6 +94,7 @@
 ```
 npm ci
 npm start       запустить
+npm run demo    демо-режим: без входа и без Minecraft
 npm test        тесты (для полного прогона нужен JDK и Linux)
 npm run dist    собрать установщик, в Windows
 ```

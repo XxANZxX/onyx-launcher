@@ -12,6 +12,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: npm ci
+      - run: node --test test/unit.test.js test/demo.test.js
       - name: Вписать адрес этого репозитория, если свой не указан
         run: node tools/set-source.js "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_REF_NAME/server/launcher.json"
       - run: npm run dist
