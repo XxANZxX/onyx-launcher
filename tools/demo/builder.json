@@ -1,0 +1,51 @@
+{
+  "appId": "net.onyx.launcher.demo",
+  "productName": "Onyx Demo",
+  "directories": {
+    "output": "dist-demo",
+    "buildResources": "build"
+  },
+  "files": [
+    "src/**/*",
+    "tools/**/*",
+    "package.json",
+    "!node_modules/**/*.{ts,map,md}"
+  ],
+  "extraResources": [
+    {
+      "from": "resources",
+      "to": ".",
+      "filter": [
+        "*.json"
+      ]
+    },
+    {
+      "from": "server",
+      "to": "server"
+    }
+  ],
+  "electronLanguages": [
+    "ru",
+    "en-US"
+  ],
+  "win": {
+    "target": [
+      {
+        "target": "portable",
+        "arch": [
+          "x64"
+        ]
+      }
+    ],
+    "icon": "build/icon.png"
+  },
+  "publish": null,
+  "extraMetadata": {
+    "main": "tools/demo/main.js",
+    "name": "onyx-demo",
+    "productName": "Onyx Demo"
+  },
+  "portable": {
+    "artifactName": "OnyxLauncher-Demo-${version}.${ext}"
+  }
+}

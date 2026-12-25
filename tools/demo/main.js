@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Демо-режим для разработки: npm run demo
+ * Демо-режим для разработки: npm run demo, или готовый exe: npm run dist:demo
  * Настоящий лаунчер, но вход ненастоящий, а вместо Minecraft открывается окно-заглушка.
  * В сборку для игроков эта папка не попадает.
  */
@@ -14,16 +14,21 @@ const { HOSTS } = require('../../src/main/install');
 const auth = require('../../src/main/auth');
 const game = require('../../src/main/game');
 
-const data = path.join(root, '.demo');
+// Из исходников работаем с папкой server рядом. У готового exe своя папка «Onyx Demo» рядом с ним.
+const home = app.isPackaged ? path.join(process.env.PORTABLE_EXECUTABLE_DIR || app.getPath('documents'), 'Onyx Demo') : root;
+const serverDir = path.join(home, 'server');
+const data = path.join(home, app.isPackaged ? 'data' : '.demo');
 if (process.argv.includes('--reset')) fs.rmSync(data, { recursive: true, force: true });
 fs.mkdirSync(data, { recursive: true });
+if (app.isPackaged && !fs.existsSync(serverDir)) fs.cpSync(path.join(process.resourcesPath, 'server'), serverDir, { recursive: true });
 app.setName('Onyx Demo');
 app.setPath('userData', path.join(data, 'launcher'));
 app.setPath('appData', data);
 
 // Ненастоящий вход: выбираешь, что должно произойти.
 auth.login = async () => {
-  const { response } = await dialog.showMessageBox({
+  // ONYX_DEMO_ANSWER отвечает вместо человека в автоматической проверке.
+  const { response } = process.env.ONYX_DEMO_ANSWER ? { response: Number(process.env.ONYX_DEMO_ANSWER) } : await dialog.showMessageBox({
     type: 'question', title: 'Демо-вход', message: 'Чем закончится вход через Microsoft?',
     buttons: ['Игра куплена', 'Игры на аккаунте нет', 'Нет связи', 'Отмена'], cancelId: 3, noLink: true,
   });
@@ -66,10 +71,10 @@ game.startGame = async (o) => {
 };
 
 (async () => {
-  const servers = await startDemoServers({ serverDir: path.join(root, 'server'), clientId: '00000000-0000-4000-8000-000000000000' });
+  const servers = await startDemoServers({ serverDir, clientId: '00000000-0000-4000-8000-000000000000' });
   Object.assign(HOSTS, servers.hosts);
   app.on('quit', () => servers.close());
   global.onyxDevConfig = { manifestUrls: [`${servers.base}/server/launcher.json`] };
-  console.log('Демо-режим. Данные лежат в .demo, начать с нуля: npm run demo -- --reset');
+  console.log(`Демо-режим. Папка сервера: ${serverDir}`);
   require('../../src/main/main');
-})().catch((e) => { console.error(e); app.exit(1); });
+})().catch((e) => { console.error(e); dialog.showErrorBox('Демо не запустилось', e.message); app.exit(1); });

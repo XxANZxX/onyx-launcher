@@ -16,8 +16,12 @@ jobs:
       - name: Вписать адрес этого репозитория, если свой не указан
         run: node tools/set-source.js "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_REF_NAME/server/launcher.json"
       - run: npm run dist
+      - run: npm run dist:demo
+      - name: Проверить, что демо запускается в Windows
+        timeout-minutes: 5
+        run: node tools/demo/smoke.js "dist-demo/win-unpacked/Onyx Demo.exe"
       - name: Выложить в релизы
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           TAG="v$(node -p "require('./package.json').version")"
-          gh release create "$TAG" dist/*.exe --title "$TAG" --notes "" || gh release upload "$TAG" dist/*.exe --clobber
+          gh release create "$TAG" dist/*.exe dist-demo/*.exe --title "$TAG" --notes "" || gh release upload "$TAG" dist/*.exe dist-demo/*.exe --clobber

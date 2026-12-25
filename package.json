@@ -1,7 +1,7 @@
 {
   "name": "onyx-launcher",
   "productName": "Onyx Launcher",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Лаунчер Minecraft-проекта «Оникс»",
   "author": "Onyx",
   "license": "MIT",
@@ -12,7 +12,8 @@
     "test": "node --test test/unit.test.js test/install.test.js test/demo.test.js",
     "manifest": "node tools/make-manifest.js",
     "dist": "electron-builder --win",
-    "demo": "electron tools/demo/main.js"
+    "demo": "electron tools/demo/main.js",
+    "dist:demo": "electron-builder --win portable --config tools/demo/builder.json"
   },
   "devDependencies": {
     "electron": "^45.8.2",
