@@ -13,11 +13,12 @@
 <header class="bar">
   <nav class="tabs" aria-label="Разделы">
     <button data-view="home" aria-current="page">Играть</button>
+    <button data-view="skin">Скин</button>
     <button data-view="news">Новости</button>
     <button data-view="settings">Настройки</button>
   </nav>
   <div class="bar-right">
-    <button id="account" class="account" hidden></button>
+    <button id="account" class="account">Войти</button>
     <div class="window-buttons">
       <button id="win-min" aria-label="Свернуть"><svg viewBox="0 0 12 12"><path d="M1 6h10"/></svg></button>
       <button id="win-close" aria-label="Закрыть"><svg viewBox="0 0 12 12"><path d="M1.5 1.5l9 9m0-9l-9 9"/></svg></button>
@@ -30,6 +31,13 @@
     <div class="intro">
       <h1 id="title"></h1>
       <p id="tagline" class="tagline"></p>
+      <div id="custom" class="custom" hidden>
+        <label>Версия<select id="custom-mc"></select></label>
+        <label>Загрузчик<select id="custom-loader">
+          <option value="vanilla">Без модов</option><option value="fabric">Fabric</option><option value="forge">Forge</option><option value="neoforge">NeoForge</option>
+        </select></label>
+        <label id="custom-version-box">Его версия<select id="custom-version"></select></label>
+      </div>
       <p class="facts"><span id="online"></span><span id="build"></span></p>
     </div>
     <div class="action">
@@ -52,6 +60,21 @@
     <div id="news-list"></div>
   </section>
 
+  <section id="view-account" class="view scroll" hidden>
+    <h2>Аккаунт</h2>
+    <div id="account-list"></div>
+  </section>
+
+  <section id="view-skin" class="view skin" hidden>
+    <div class="skin-side">
+      <h2>Скин</h2>
+      <div id="skin-list" class="skin-list"></div>
+      <div id="skin-controls" class="skin-controls"></div>
+      <p id="skin-hint" class="hint"></p>
+    </div>
+    <canvas id="skin-model" width="760" height="1140" tabindex="0" role="img" aria-label="Просмотр скина. Поворачивай мышью или стрелками"></canvas>
+  </section>
+
   <section id="view-settings" class="view scroll" hidden>
     <h2>Настройки</h2>
     <div id="settings-list"></div>
@@ -65,6 +88,7 @@
 </div>
 
 <script src="stone.js"></script>
+<script src="skin3d.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

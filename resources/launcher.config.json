@@ -4,5 +4,7 @@
     "https://raw.githubusercontent.com/XxANZxX/onyx-launcher/main/server/launcher.json"
   ],
   "microsoftClientId": "",
-  "links": {}
+  "links": {
+    "loginGuide": "https://github.com/XxANZxX/onyx-launcher/blob/main/docs/microsoft.md"
+  }
 }

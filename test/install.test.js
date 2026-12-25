@@ -7,6 +7,8 @@ const fs = require('fs/promises');
 const path = require('path');
 const { prepareGame } = require('../src/main/install');
 const { syncPack } = require('../src/main/sync');
+const versions = require('../src/main/versions');
+const { HOSTS } = require('../src/main/install');
 const { startGame } = require('../src/main/game');
 const { makePack } = require('../tools/make-manifest');
 
@@ -118,4 +120,19 @@ test('синхронизация сборки', { skip: !jdk, timeout: 60000 }, 
 
   w.close(); // сеть пропала: играем на том, что уже скачано
   await syncPack({ url, dir });
+});
+
+test('списки версий для «Своей игры»', { skip: !jdk }, async (t) => {
+  const w = await world();
+  const old = { ...HOSTS };
+  t.after(() => { Object.assign(HOSTS, old); w.close(); });
+  Object.assign(HOSTS, w.hosts);
+  assert.deepEqual(await versions.minecraftVersions(), { latest: '26.1', releases: ['26.1', '1.21.1', '1.20.1'], snapshots: ['26.2-snapshot-1'] });
+  assert.deepEqual(await versions.loaderVersions('1.20.1', 'forge'), ['47.10.1', '47.3.0', '47.2.0']);
+  assert.deepEqual(await versions.loaderVersions('1.7.10', 'forge'), ['10.13.4.1614']);
+  assert.deepEqual(await versions.loaderVersions('1.20.1', 'neoforge'), ['47.1.106', '47.1.5']);
+  assert.deepEqual(await versions.loaderVersions('1.21.1', 'neoforge'), ['21.1.100', '21.1.9']);
+  assert.deepEqual(await versions.loaderVersions('26.1', 'neoforge'), ['26.1.0.12', '26.1.0.3-beta']);
+  assert.deepEqual(await versions.loaderVersions('1.20.1', 'fabric'), ['0.15.0', '0.16.0']);
+  assert.deepEqual(await versions.loaderVersions('1.21.1', 'fabric'), []);
 });

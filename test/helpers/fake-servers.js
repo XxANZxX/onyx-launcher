@@ -55,7 +55,18 @@ async function world() {
     arguments: { game: ['--username', '${auth_player_name}', '--version', '${version_name}', '--gameDir', '${game_directory}'], jvm: ['-cp', '${classpath}'] },
     releaseTime: '2023-06-12T00:00:00+00:00', time: '2023-06-12T00:00:00+00:00',
   });
-  put('/versions.json', { versions: [{ id: '1.20.1', url: version.url, sha1: version.sha1 }] });
+  put('/versions.json', {
+    latest: { release: '26.1' },
+    versions: [
+      { id: '26.2-snapshot-1', type: 'snapshot' }, { id: '26.1', type: 'release' }, { id: '1.21.1', type: 'release' },
+      { id: '1.20.1', type: 'release', url: version.url, sha1: version.sha1 }, { id: 'b1.7.3', type: 'old_beta' },
+    ],
+  });
+  const metadata = (list) => `<metadata><versioning><versions>${list.map((v) => `<version>${v}</version>`).join('')}</versions></versioning></metadata>`;
+  put('/forge/net/minecraftforge/forge/maven-metadata.xml', metadata(['1.20.1-47.2.0', '1.20.1-47.3.0', '1.20.1-47.10.1', '1.20-46.0.1', '1.7.10-10.13.4.1614-1.7.10']));
+  put('/forge/net/neoforged/forge/maven-metadata.xml', metadata(['1.20.1-47.1.5', '1.20.1-47.1.106']));
+  put('/forge/net/neoforged/neoforge/maven-metadata.xml', metadata(['20.2.3-beta', '21.1.9', '21.1.100', '21.0.5-beta', '26.1.0.3-beta', '26.1.0.12', '26.1.2.7', '26.1.0.0-alpha.1+snapshot-1']));
+  put('/fabric/v2/versions/loader/1.20.1', [{ loader: { version: '0.16.0', stable: false } }, { loader: { version: '0.15.0', stable: true } }]);
 
   // «Java» из манифеста Mojang: обёртка над системной.
   const real = execFileSync('sh', ['-c', 'command -v java']).toString().trim();

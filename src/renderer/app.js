@@ -54,10 +54,12 @@ function selectServer(id) {
   setLight(state.running.includes(id) ? 1 : 0);
   stone.paint(light, Stone.rgb(s.stone.accent));
   updateOnline();
+  if (s.custom) renderCustom();
 }
 
 async function updateOnline() {
   clearTimeout(pingTimer);
+  if (server().custom) return;
   const id = current;
   const show = (text, on) => { $('online').textContent = text; $('online').className = on ? 'on' : ''; };
   const r = await onyx.ping(id).catch(() => ({ state: 'offline' }));
@@ -73,12 +75,15 @@ function render() {
   document.title = state.name;
   $('title').textContent = s.name;
   $('title').classList.toggle('long', s.name.length > 8);
+  $('tagline').hidden = !s.tagline;
   $('tagline').textContent = s.tagline;
+  $('custom').hidden = !s.custom;
+  $('build').hidden = !!s.custom;
+  $('online').hidden = !!s.custom;
   $('build').textContent = `Minecraft ${s.minecraft}, ${LOADER[s.loader.type]}${s.loader.version ? ` ${s.loader.version}` : ''}`;
 
   const official = state.launchWith === 'official';
-  $('account').hidden = official;
-  $('account').textContent = state.account ? state.account.name : 'Войти';
+  $('account').textContent = state.offline ? `${state.offline}, офлайн` : state.account ? state.account.name : 'Войти';
 
   const busy = state.job === current;
   const playing = state.running.includes(current);
@@ -89,7 +94,8 @@ function render() {
   $('play').disabled = playing || (!!state.job && !busy);
   $('play').textContent = playing ? 'Игра запущена' : needLogin ? 'Войти и играть' : 'Играть';
   $('hint').textContent = state.job && !busy ? 'Дождись, пока установится другой сервер.'
-    : official ? 'Подготовим сборку и откроем официальный лаунчер Minecraft.' : '';
+    : official ? 'Подготовим сборку и откроем официальный лаунчер Minecraft.'
+    : state.offline ? 'Офлайн-режим: зайти можно только на серверы без проверки аккаунта.' : '';
 
   const many = servers.length > 1;
   document.body.classList.toggle('many', many);
@@ -113,6 +119,7 @@ function render() {
   if (first) { $('latest-title').textContent = first.title; $('latest-date').textContent = dateText(first.date); }
   renderNews(news, launcher);
   if (!$('view-settings').hidden) renderSettings();
+  if (!$('view-account').hidden) renderAccount();
 }
 
 function newer(a, b) {
@@ -137,6 +144,147 @@ function renderNews(news, launcher) {
   }
 }
 
+// ---------- Своя игра: выбор версии ----------
+
+const fill = (select, groups, value) => {
+  select.replaceChildren(...groups.flatMap(([label, items]) => {
+    const options = items.map((v) => el('option', { value: v, textContent: v }));
+    return label ? [el('optgroup', { label }, ...options)] : options;
+  }));
+  select.value = value;
+};
+let customTurn = 0;
+
+async function renderCustom() {
+  const turn = ++customTurn;
+  const { minecraft, loader } = server();
+  if (!$('custom-mc').options.length) fill($('custom-mc'), [['', [minecraft]]], minecraft);
+  $('custom-loader').value = loader.type;
+  $('custom-version-box').hidden = loader.type === 'vanilla';
+  try {
+    const v = await onyx.versions();
+    if (turn !== customTurn) return;
+    fill($('custom-mc'), [['Релизы', v.releases], ['Снапшоты', v.snapshots]], minecraft);
+    if (loader.type === 'vanilla') return;
+    const select = $('custom-version');
+    select.disabled = true;
+    fill(select, [['', ['Загружаем…']]], 'Загружаем…');
+    const list = await onyx.loaderVersions(minecraft, loader.type);
+    if (turn !== customTurn) return;
+    if (!list.length) {
+      fill(select, [['', ['Нет для этой версии']]], 'Нет для этой версии');
+      if (loader.version) await pickCustom(minecraft, loader.type, '');
+      return;
+    }
+    select.disabled = false;
+    fill(select, [['', list]], list.includes(loader.version) ? loader.version : list[0]);
+    if (select.value !== loader.version) await pickCustom(minecraft, loader.type, select.value);
+  } catch (e) { if (turn === customTurn) notice(`Не удалось получить список версий. ${e.message}`); }
+}
+async function pickCustom(minecraft, type, version) {
+  await run(async () => update(await onyx.settings({ custom: { minecraft, loader: { type, version } } })));
+}
+$('custom-mc').onchange = async () => { await pickCustom($('custom-mc').value, $('custom-loader').value, ''); renderCustom(); };
+$('custom-loader').onchange = $('custom-mc').onchange;
+$('custom-version').onchange = () => pickCustom($('custom-mc').value, $('custom-loader').value, $('custom-version').value);
+
+// ---------- Аккаунт ----------
+
+function renderAccount() {
+  if ($('account-list').contains(document.activeElement) && document.activeElement.id === 'nick') return; // не мешаем печатать
+  const rows = [];
+  if (state.account) {
+    rows.push(row('Microsoft', state.account.name, button('Выйти', () => run(async () => { skinData = null; update(await onyx.logout()); }))));
+  } else if (state.canLogin) {
+    rows.push(row('Microsoft', 'Откроется браузер. Пароль вводишь там, лаунчер его не видит.', mainButton('Войти через Microsoft', login)));
+  } else {
+    const guide = state.links.loginGuide;
+    rows.push(row('Microsoft', 'Вход пока не подключён: админу нужно зарегистрировать приложение. До этого игра открывается через официальный лаунчер.',
+      ...(guide ? [button('Как подключить', () => onyx.openLink(guide))] : [])));
+  }
+
+  const nick = el('input', { type: 'text', id: 'nick', maxLength: 16, spellcheck: false, value: state.settings.offline.name || (state.account ? state.account.name : ''), disabled: !state.account });
+  nick.setAttribute('aria-label', 'Ник для офлайн-режима');
+  nick.placeholder = 'Ник';
+  const setOffline = (enabled) => { nick.blur(); return save({ offline: { enabled, name: nick.value } }); };
+  nick.onkeydown = (e) => { if (e.key === 'Enter') setOffline(true); };
+  rows.push(row('Офлайн-режим', state.account
+    ? 'Игра с любым ником: в одиночку, по локальной сети и на серверах без проверки аккаунта.'
+    : 'Игра с любым ником. Откроется после первого входа через Microsoft: так лаунчер видит, что игра куплена.',
+  nick, state.offline ? button('Выключить', () => setOffline(false)) : button('Включить', () => setOffline(true), !state.account)));
+  $('account-list').replaceChildren(...rows);
+}
+
+// ---------- Скин ----------
+
+let skinData = null; // { current, library, canWear, canLogin }
+let skinPick = ''; // id из библиотеки, 'current' или ''
+let skinTex = null;
+let skinSlim = false;
+let skinYaw = -0.5;
+
+async function openSkins(next) {
+  const data = next || await run(() => onyx.skins());
+  if (!data) return;
+  skinData = data;
+  if (data.added) skinPick = data.added;
+  const items = [...(data.current ? [{ id: 'current', name: 'Сейчас на тебе', ...data.current }] : []), ...data.library];
+  if (!items.some((s) => s.id === skinPick)) skinPick = items.length ? items[0].id : '';
+  const plus = el('button', { onclick: () => run(async () => openSkins(await onyx.skinAdd())) },
+    el('span', { className: 'plus', textContent: '+' }), el('span', { textContent: 'Добавить' }));
+  const cards = await Promise.all(items.map(async (s) => {
+    const c = el('canvas', { width: 80, height: 80 });
+    const tex = await Skin3D.texture(s.image).catch(() => null);
+    if (!tex) return null;
+    Skin3D.face(c, tex);
+    const b = el('button', { onclick: () => { skinPick = s.id; openSkins(skinData); }, title: s.name }, c, el('span', { textContent: s.name }));
+    b.setAttribute('aria-pressed', s.id === skinPick);
+    if (s.id === skinPick) { skinTex = tex; skinSlim = s.variant ? s.variant === 'slim' : tex.slim; }
+    return b;
+  }));
+  delete skinData.added;
+  if (!items.length) skinTex = null;
+  $('skin-list').replaceChildren(...cards.filter(Boolean), plus);
+  renderSkinControls();
+  drawSkin();
+}
+
+function renderSkinControls() {
+  const own = skinPick && skinPick !== 'current';
+  const controls = [];
+  if (own) {
+    controls.push(choice('Модель рук', skinSlim, [[false, 'Обычные руки'], [true, 'Тонкие']], (v) => { skinSlim = v; renderSkinControls(); drawSkin(); }));
+    if (skinData.canWear) controls.push(mainButton('Надеть', wearSkin));
+    else if (skinData.canLogin) controls.push(mainButton('Войти и надеть', async () => { if (await login()) await wearSkin(); }));
+    else controls.push(button('Надеть на minecraft.net', () => onyx.openLink('https://www.minecraft.net/msaprofile/mygames/editskin')));
+    controls.push(button('Удалить', () => run(async () => openSkins(await onyx.skinRemove(skinPick)))));
+  } else if (skinPick === 'current') {
+    controls.push(button('Вернуть стандартный', () => run(async () => { openSkins(await onyx.skinReset()); notice('Стандартный скин вернулся.'); })));
+  }
+  $('skin-controls').replaceChildren(...controls);
+  $('skin-hint').textContent = !skinPick ? 'Добавь файл PNG 64×64. Скины хранятся на этом компьютере.'
+    : own && !skinData.canWear && !skinData.canLogin ? 'Вход через Microsoft ещё не подключён, поэтому скин надевается на сайте Minecraft.'
+    : own ? 'Скин меняется в твоём аккаунте Minecraft. На серверах без проверки аккаунта он виден, только если там стоит плагин на скины.' : '';
+}
+async function wearSkin() {
+  const next = await run(() => onyx.skinWear(skinPick, skinSlim ? 'slim' : 'classic'));
+  if (next) { await openSkins(next); notice('Скин надет. Если игра открыта, перезайди на сервер.'); }
+}
+function drawSkin() {
+  $('skin-model').hidden = !skinTex;
+  if (skinTex) Skin3D.draw($('skin-model'), skinTex, skinSlim, skinYaw);
+}
+$('skin-model').onpointerdown = (e) => {
+  const from = e.clientX, start = skinYaw, c = e.currentTarget;
+  c.setPointerCapture(e.pointerId);
+  c.onpointermove = (m) => { skinYaw = start + (m.clientX - from) * 0.012; drawSkin(); };
+  c.onpointerup = c.onpointercancel = () => { c.onpointermove = null; };
+};
+$('skin-model').onkeydown = (e) => {
+  const d = { ArrowLeft: -0.2, ArrowRight: 0.2 }[e.key];
+  if (d) { skinYaw += d; drawSkin(); }
+};
+
 // ---------- Настройки ----------
 
 function row(title, text, ...controls) {
@@ -156,6 +304,7 @@ function choice(label, value, options, onPick) {
   return box;
 }
 const button = (text, onclick, disabled = false) => el('button', { className: 'button', textContent: text, onclick, disabled });
+const mainButton = (text, onclick) => el('button', { className: 'button main', textContent: text, onclick });
 const save = (patch) => run(async () => update(await onyx.settings(patch)));
 
 function renderSettings() {
@@ -178,9 +327,6 @@ function renderSettings() {
       choice('Сразу заходить на сервер', settings.autoJoin, [[true, 'Да'], [false, 'Нет']], (v) => save({ autoJoin: v }))));
     rows.push(row('Лаунчер во время игры', 'Скрытое окно вернётся, когда закроешь игру.',
       choice('Лаунчер во время игры', settings.afterStart, [['hide', 'Скрывать'], ['keep', 'Оставлять']], (v) => save({ afterStart: v }))));
-    if (state.account) {
-      rows.push(row('Аккаунт', state.account.name, button('Выйти', () => run(async () => update(await onyx.logout())))));
-    }
   }
   rows.push(row('Проверить файлы', 'Перекачает повреждённое. Миры и настройки останутся.',
     button('Проверить', repair, !!state.job || state.running.length > 0)));
@@ -222,9 +368,13 @@ function update(next) {
 
 async function login() {
   $('account').disabled = true;
-  $('hint').replaceChildren('Заверши вход в браузере. ', el('button', { className: 'link', textContent: 'Отменить', onclick: () => onyx.loginCancel() }));
+  notice('Заверши вход в браузере.', 'Отменить вход', () => onyx.loginCancel());
   $('play').disabled = true;
-  const next = await run(() => onyx.login());
+  let next = null;
+  let failed = '';
+  try { next = await onyx.login(); } catch (e) { if (e.code !== 'cancelled') failed = e.message; }
+  $('notice').hidden = true;
+  if (failed) notice(failed);
   $('account').disabled = false;
   if (next) update(next); else render();
   return !!next;
@@ -235,6 +385,7 @@ function movedText(n) {
 }
 async function play() {
   if (state.launchWith === 'onyx' && !state.account && !(await login())) return;
+  if (server().custom && server().loader.type !== 'vanilla' && !server().loader.version) { notice(`${LOADER[server().loader.type]} для Minecraft ${server().minecraft} нет. Выбери другую версию.`); return; }
   const r = await run(() => onyx.play(current));
   if (r && r.done === 'official') {
     notice(`Профиль «${state.name}» готов. Выбери его в официальном лаунчере и нажми «Играть». Если он уже был открыт, перезапусти его.${movedText(r.moved)}`);
@@ -251,8 +402,10 @@ function show(view) {
   for (const b of document.querySelectorAll('.tabs button')) {
     if (b.dataset.view === view) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   }
-  for (const v of ['home', 'news', 'settings']) $(`view-${v}`).hidden = v !== view;
+  for (const v of ['home', 'skin', 'news', 'account', 'settings']) $(`view-${v}`).hidden = v !== view;
   if (view === 'settings') renderSettings();
+  if (view === 'account') renderAccount();
+  if (view === 'skin') openSkins();
 }
 
 const stageText = (p) => ({
@@ -281,7 +434,7 @@ for (const b of document.querySelectorAll('.tabs button')) b.onclick = () => sho
 $('play').onclick = play;
 $('cancel').onclick = () => onyx.cancel();
 $('latest').onclick = () => show('news');
-$('account').onclick = () => (state.account ? show('settings') : login());
+$('account').onclick = () => show('account');
 $('notice-close').onclick = () => { $('notice').hidden = true; };
 $('win-min').onclick = () => onyx.window('minimize');
 $('win-close').onclick = () => onyx.window('close');

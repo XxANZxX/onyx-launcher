@@ -9,6 +9,8 @@ const { prepareGame, CancelledError } = require('./install');
 const { syncPack } = require('./sync');
 const { startGame, writeCrashLog } = require('./game');
 const { ping } = require('./ping');
+const { minecraftVersions, loaderVersions } = require('./versions');
+const { SkinLibrary } = require('./skins');
 const auth = require('./auth');
 const official = require('./official');
 
@@ -47,7 +49,8 @@ function defaultRoot() {
   if (process.platform !== 'win32' || isLatin(usual)) return usual;
   return path.join(`${process.env.SystemDrive || 'C:'}\\`, 'OnyxLauncher');
 }
-const defaults = { gameRoot: defaultRoot(), memory: {}, java: '', autoJoin: true, afterStart: 'hide', launchWith: '', lastServer: '' };
+const defaults = { gameRoot: defaultRoot(), memory: {}, java: '', autoJoin: true, afterStart: 'hide', launchWith: '', lastServer: '',
+  offline: { enabled: false, name: '' }, custom: { minecraft: '', loader: { type: 'vanilla', version: '' } } };
 let settings = { ...defaults };
 try { settings = { ...defaults, ...JSON.parse(fs.readFileSync(userFile('settings.json'), 'utf8')) }; } catch { /* первый запуск */ }
 
@@ -56,9 +59,24 @@ function saveSettings() {
   fs.writeFileSync(userFile('settings.json'), JSON.stringify(settings, null, 2));
 }
 /** Без id приложения Microsoft остаётся запуск через официальный лаунчер. */
-const launchWith = () => (config.microsoftClientId ? settings.launchWith || 'onyx' : 'official');
+const clientId = () => config.microsoftClientId || (launcher && launcher.microsoftClientId) || '';
+const launchWith = () => (clientId() ? settings.launchWith || 'onyx' : 'official');
 const memoryFor = (server) => Math.min(maxMemory, settings.memory[server.id] || server.memory);
-const gameDirFor = (server) => path.join(settings.gameRoot, 'servers', server.id);
+function gameDirFor(server) {
+  // У «Своей игры» отдельная папка на каждую версию, чтобы моды разных версий не смешались.
+  if (server.custom) return path.join(settings.gameRoot, 'servers', 'custom', `${server.minecraft}-${server.loader.type}`);
+  return path.join(settings.gameRoot, 'servers', server.id);
+}
+function customServer() {
+  const c = settings.custom;
+  return {
+    id: 'custom', custom: true, name: 'Своя игра', tagline: '', address: '', memory: 4096, jvmArgs: [], pack: '', background: '',
+    minecraft: c.minecraft || launcher.servers[0].minecraft, loader: c.loader, stone: { seed: 33, accent: '#7fb4e6' },
+  };
+}
+const skins = new SkinLibrary(userFile('skins'));
+/** Офлайн доступен, если лаунчер уже видел у игрока купленную игру. */
+const offlineActive = () => settings.offline.enabled && !!session && auth.validName(settings.offline.name);
 
 // ---------- Аккаунт ----------
 
@@ -73,6 +91,16 @@ function loadSession() {
   try { session = JSON.parse(safeStorage.decryptString(fs.readFileSync(userFile('account.bin')))); } catch { session = null; }
 }
 
+async function freshSession(signal) {
+  if (!session) throw new Error('Сначала войди в аккаунт');
+  try { saveSession({ skin: session.skin, ...await auth.refresh(session, { clientId: clientId(), signal }) }); }
+  catch (e) {
+    if (e.code === 'expired') saveSession(null);
+    if (e.code === 'network') throw new Error('Нет связи с Microsoft. Проверь интернет или включи офлайн-режим в разделе «Аккаунт».');
+    throw e;
+  }
+}
+
 // ---------- Состояние для окна ----------
 
 function state() {
@@ -80,10 +108,11 @@ function state() {
     name: config.name,
     links: config.links,
     version: app.getVersion(),
-    canLogin: !!config.microsoftClientId,
+    canLogin: !!clientId(),
     launchWith: launchWith(),
     account: session && { name: session.name, uuid: session.uuid },
-    launcher,
+    offline: offlineActive() ? settings.offline.name : '',
+    launcher: launcher && { ...launcher, servers: [...launcher.servers, customServer()] },
     settings,
     maxMemory,
     job: job && job.serverId,
@@ -103,7 +132,7 @@ async function refreshLauncher() {
 }
 
 function findServer(id) {
-  const server = launcher && launcher.servers.find((s) => s.id === id);
+  const server = launcher && (id === 'custom' ? customServer() : launcher.servers.find((s) => s.id === id));
   if (!server) throw new Error('Такого сервера нет в списке');
   return server;
 }
@@ -115,6 +144,7 @@ async function play(serverId, { force = false, start = true } = {}) {
   if (running.has(serverId)) throw new Error('Игра уже запущена');
   const server = findServer(serverId);
   const mode = launchWith();
+  if (server.loader.type !== 'vanilla' && !server.loader.version) throw new Error('Выбери версию загрузчика модов');
   if (mode === 'onyx' && start && !session) throw new Error('Сначала войди в аккаунт');
   const launcherApp = mode === 'official' && start ? await official.findOfficial() : null;
   if (mode === 'official' && start && !launcherApp) {
@@ -128,7 +158,7 @@ async function play(serverId, { force = false, start = true } = {}) {
   settings.lastServer = serverId;
   saveSettings();
   pushState();
-  log(`Запуск ${serverId}: ${server.minecraft}, ${server.loader.type} ${server.loader.version}, способ ${mode}`);
+  log(`Запуск ${serverId}: ${server.minecraft}, ${server.loader.type} ${server.loader.version}, способ ${mode}${offlineActive() ? ', офлайн' : ''}`);
 
   const stages = [
     'minecraft',
@@ -165,12 +195,14 @@ async function play(serverId, { force = false, start = true } = {}) {
       return { done: 'official', moved };
     }
 
-    saveSession(await auth.refresh(session, { clientId: config.microsoftClientId, signal }));
+    let player;
+    if (offlineActive()) player = auth.offlineSession(settings.offline.name);
+    else { await freshSession(signal); player = session; }
     const { child, tail } = await startGame({
-      root, server, versionId, java, gameDir, session, memory: memoryFor(server), autoJoin: settings.autoJoin,
+      root, server, versionId, java, gameDir, session: player, memory: memoryFor(server), autoJoin: settings.autoJoin,
     });
     running.set(serverId, child);
-    const token = session.accessToken;
+    const token = player.offline ? '' : player.accessToken;
     if (settings.afterStart === 'hide') win.hide();
     child.once('exit', async (code) => {
       running.delete(serverId);
@@ -186,7 +218,6 @@ async function play(serverId, { force = false, start = true } = {}) {
   } catch (e) {
     if (e instanceof CancelledError || signal.aborted) return { done: 'cancelled' };
     log('Ошибка запуска', e);
-    if (e.code === 'expired') saveSession(null);
     throw e;
   } finally {
     job = null;
@@ -215,12 +246,12 @@ handle('play', (id) => play(id));
 handle('repair', (id) => play(id, { force: true, start: false }));
 handle('cancel', () => { if (job) job.controller.abort(); });
 handle('login', async () => {
-  if (!config.microsoftClientId) throw new Error('Вход ещё не настроен');
+  if (!clientId()) throw new Error('Вход через Microsoft ещё не подключён. Админу нужно вписать ID приложения в launcher.json.');
   if (loginJob) loginJob.abort();
   const mine = new AbortController();
   loginJob = mine;
   try {
-    saveSession(await auth.login({ clientId: config.microsoftClientId, openBrowser: (u) => shell.openExternal(u), signal: mine.signal }));
+    saveSession(await auth.login({ clientId: clientId(), openBrowser: (u) => shell.openExternal(u), signal: mine.signal }));
     if (win) { win.show(); win.focus(); }
     return state();
   } finally { if (loginJob === mine) loginJob = null; }
@@ -232,6 +263,20 @@ handle('settings', (patch) => {
   if (typeof p.autoJoin === 'boolean') settings.autoJoin = p.autoJoin;
   if (['hide', 'keep'].includes(p.afterStart)) settings.afterStart = p.afterStart;
   if (['onyx', 'official'].includes(p.launchWith)) settings.launchWith = p.launchWith;
+  if (p.offline) {
+    const name = String(p.offline.name || '').trim();
+    if (p.offline.enabled) {
+      if (!session) throw new Error('Сначала один раз войди через Microsoft');
+      if (!auth.validName(name)) throw new Error('Ник: от 3 до 16 символов, только латинские буквы, цифры и _');
+    }
+    settings.offline = { enabled: !!p.offline.enabled, name: auth.validName(name) ? name : settings.offline.name };
+  }
+  if (p.custom) {
+    const okVersion = (v) => typeof v === 'string' && /^[\w.+-]{1,64}$/.test(v) && !v.includes('..');
+    const { minecraft, loader } = p.custom;
+    if (!okVersion(minecraft) || !loader || !['vanilla', 'fabric', 'forge', 'neoforge'].includes(loader.type)) throw new Error('Неизвестная версия');
+    settings.custom = { minecraft, loader: { type: loader.type, version: okVersion(loader.version) ? loader.version : '' } };
+  }
   if (typeof p.lastServer === 'string') settings.lastServer = p.lastServer;
   if (p.java === '') settings.java = '';
   if (p.memory && Number.isFinite(p.memory.value)) {
@@ -239,6 +284,36 @@ handle('settings', (patch) => {
   }
   saveSettings();
   return state();
+});
+handle('versions', minecraftVersions);
+handle('loader-versions', (mc, type) => loaderVersions(String(mc), String(type)));
+
+async function skinState() {
+  let current = null;
+  if (session && session.skin && /^https:\/\/textures\.minecraft\.net\//.test(session.skin.url)) {
+    const res = await fetch(session.skin.url, { signal: AbortSignal.timeout(10000) }).catch(() => null);
+    if (res && res.ok) current = { variant: session.skin.variant, image: `data:image/png;base64,${Buffer.from(await res.arrayBuffer()).toString('base64')}` };
+  }
+  return { current, library: await skins.list(), canWear: !!session, canLogin: !!clientId() };
+}
+handle('skins', skinState);
+handle('skin-add', async () => {
+  const r = await dialog.showOpenDialog(win, { title: 'Выбери скин', properties: ['openFile', 'multiSelections'], filters: [{ name: 'Скин PNG', extensions: ['png'] }] });
+  let added = '';
+  if (!r.canceled) for (const f of r.filePaths) added = await skins.add(await fsp.readFile(f), path.basename(f, path.extname(f)));
+  return { added, ...await skinState() };
+});
+handle('skin-remove', async (id) => { await skins.remove(id); return skinState(); });
+handle('skin-wear', async (id, variant) => {
+  await skins.setVariant(id, variant);
+  await freshSession();
+  saveSession({ ...session, skin: await auth.wearSkin(session, await fsp.readFile(skins.file(id)), variant) });
+  return skinState();
+});
+handle('skin-reset', async () => {
+  await freshSession();
+  saveSession({ ...session, skin: await auth.resetSkin(session) });
+  return skinState();
 });
 handle('choose-java', async () => {
   const filters = process.platform === 'win32' ? [{ name: 'Java', extensions: ['exe'] }] : [];

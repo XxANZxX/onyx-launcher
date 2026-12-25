@@ -19,6 +19,7 @@ function resolveUrl(value, base) {
 function parseServer(s, base) {
   if (!s || typeof s !== 'object') fail('сервер должен быть объектом');
   if (!/^[a-z0-9_-]{1,40}$/.test(s.id || '')) fail('id сервера: только латиница a-z, цифры, - и _');
+  if (s.id === 'custom') fail('id «custom» занят, выбери другой');
   const loader = s.loader || { type: 'vanilla' };
   if (!LOADERS.includes(loader.type)) fail(`${s.id}: неизвестный загрузчик «${loader.type}»`);
   const okVersion = (v) => typeof v === 'string' && /^[\w.+-]{1,64}$/.test(v) && !v.includes('..');
@@ -54,7 +55,8 @@ function parseLauncher(raw, base) {
     url: resolveUrl(n.url, base),
   })).filter((n) => n.title);
   const l = raw.launcher || {};
-  return { servers, news, launcher: { version: str(l.version, 20), url: resolveUrl(l.url, base) } };
+  const clientId = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(raw.microsoftClientId || '') ? raw.microsoftClientId : '';
+  return { servers, news, microsoftClientId: clientId, launcher: { version: str(l.version, 20), url: resolveUrl(l.url, base) } };
 }
 
 /** Свежая копия из сети, иначе сохранённая, иначе встроенная. */
