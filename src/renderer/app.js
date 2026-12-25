@@ -69,6 +69,8 @@ async function updateOnline() {
   pingTimer = setTimeout(updateOnline, 30000);
 }
 
+const accountText = () => (state.offline ? `${state.offline}, офлайн` : state.account ? state.account.name : 'Войти');
+
 function render() {
   const s = server();
   const { news, servers, launcher } = state.launcher;
@@ -83,7 +85,7 @@ function render() {
   $('build').textContent = `Minecraft ${s.minecraft}, ${LOADER[s.loader.type]}${s.loader.version ? ` ${s.loader.version}` : ''}`;
 
   const official = state.launchWith === 'official';
-  $('account').textContent = state.offline ? `${state.offline}, офлайн` : state.account ? state.account.name : 'Войти';
+  $('account').textContent = accountText();
 
   const busy = state.job === current;
   const playing = state.running.includes(current);
@@ -203,15 +205,35 @@ function renderAccount() {
       ...(guide ? [button('Как подключить', () => onyx.openLink(guide))] : [])));
   }
 
-  const nick = el('input', { type: 'text', id: 'nick', maxLength: 16, spellcheck: false, value: state.settings.offline.name || (state.account ? state.account.name : ''), disabled: !state.account });
+  const nick = el('input', { type: 'text', id: 'nick', maxLength: 16, spellcheck: false, placeholder: 'Ник', value: state.settings.offline.name || (state.account ? state.account.name : '') });
   nick.setAttribute('aria-label', 'Ник для офлайн-режима');
-  nick.placeholder = 'Ник';
-  const setOffline = (enabled) => { nick.blur(); return save({ offline: { enabled, name: nick.value } }); };
-  nick.onkeydown = (e) => { if (e.key === 'Enter') setOffline(true); };
+  const okNick = () => /^[A-Za-z0-9_]{3,16}$/.test(nick.value.trim());
+  const setOffline = (enabled) => { const name = nick.value; nick.blur(); return save({ offline: { enabled, name } }); };
+  const turnOn = async () => {
+    if (!okNick()) { notice('Ник: от 3 до 16 символов, только латинские буквы, цифры и _'); nick.focus(); return; }
+    if (state.account) { await setOffline(true); return; }
+    const name = nick.value;
+    await setOffline(false); // ник сохраняем в любом случае
+    if (state.canLogin) {
+      notice(`Ник ${name} сохранён. Осталось один раз войти через Microsoft.`, 'Войти', async () => {
+        if (await login()) await save({ offline: { enabled: true, name } });
+      });
+    } else {
+      const guide = state.links.loginGuide;
+      notice(`Ник ${name} сохранён. Офлайн-режим включится после первого входа через Microsoft, а вход пока не подключён.`,
+        guide ? 'Как подключить' : '', () => onyx.openLink(guide));
+    }
+  };
+  nick.onkeydown = (e) => { if (e.key === 'Enter') turnOn(); };
+  // Сохраняем без перерисовки, иначе кнопка рядом сменится прямо под курсором.
+  nick.onchange = async () => {
+    if (!okNick()) return;
+    try { state = await onyx.settings({ offline: { enabled: !!state.offline, name: nick.value } }); $('account').textContent = accountText(); } catch { /* покажем при включении */ }
+  };
   rows.push(row('Офлайн-режим', state.account
     ? 'Игра с любым ником: в одиночку, по локальной сети и на серверах без проверки аккаунта.'
-    : 'Игра с любым ником. Откроется после первого входа через Microsoft: так лаунчер видит, что игра куплена.',
-  nick, state.offline ? button('Выключить', () => setOffline(false)) : button('Включить', () => setOffline(true), !state.account)));
+    : 'Игра с любым ником. Ник можно вписать сейчас, а включить режим после первого входа через Microsoft: так лаунчер видит, что игра куплена.',
+  nick, state.offline ? button('Выключить', () => setOffline(false)) : button('Включить', turnOn)));
   $('account-list').replaceChildren(...rows);
 }
 
