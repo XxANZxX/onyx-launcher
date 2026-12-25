@@ -1,4 +1,9 @@
 'use strict';
+const onyx = Object.fromEntries(Object.entries(window.onyxBridge).map(([name, fn]) => [name, name === 'on' ? fn : async (...args) => {
+  const r = await fn(...args);
+  if (r.error) throw Object.assign(new Error(r.error), { code: r.code });
+  return r.value;
+}]));
 const $ = (id) => document.getElementById(id);
 const LOADER = { vanilla: 'без модов', fabric: 'Fabric', forge: 'Forge', neoforge: 'NeoForge' };
 
@@ -201,7 +206,8 @@ function notice(text, action, fn) {
 async function run(fn) {
   $('notice').hidden = true;
   try { return await fn(); } catch (e) {
-    if (e.code !== 'cancelled') notice(e.message);
+    if (e.code === 'no-official') notice(e.message, 'Скачать с minecraft.net', () => onyx.openLink('https://www.minecraft.net/download'));
+    else if (e.code !== 'cancelled') notice(e.message);
     return null;
   }
 }

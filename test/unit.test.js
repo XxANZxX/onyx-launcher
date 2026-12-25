@@ -9,7 +9,7 @@ const { parseLauncher } = require('../src/main/manifest');
 const { parsePack, safeRelative } = require('../src/main/sync');
 const { ping } = require('../src/main/ping');
 const { supportsQuickPlay } = require('../src/main/game');
-const { writeProfile, writeServersDat } = require('../src/main/official');
+const { writeProfile, writeServersDat, findOfficial } = require('../src/main/official');
 const { requestCode } = require('../src/main/auth');
 
 const server = { id: 'onyx', minecraft: '1.20.1', loader: { type: 'forge', version: '47.3.0' }, pack: 'packs/onyx/pack.json' };
@@ -91,4 +91,16 @@ test('вход: принимается только ответ со своим s
   const ctl = new AbortController();
   const q = requestCode({ clientId: 'id', openBrowser: () => ctl.abort(), signal: ctl.signal });
   await assert.rejects(q, /отменён/);
+});
+
+test('официальный лаунчер: если его нет, это видно', async () => {
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), 'onyx-'));
+  const env = { LOCALAPPDATA: path.join(home, 'Local'), 'ProgramFiles(x86)': path.join(home, 'pf86') };
+  const find = () => findOfficial({ platform: 'win32', env, home });
+  assert.equal(await find(), null);
+  await fs.mkdir(path.join(home, 'Local/Packages/Microsoft.4297127D64EC6_8wekyb3d8bbwe'), { recursive: true });
+  assert.equal((await find()).cmd, 'explorer.exe');
+  await fs.mkdir(path.join(home, 'pf86/Minecraft Launcher'), { recursive: true });
+  await fs.writeFile(path.join(home, 'pf86/Minecraft Launcher/MinecraftLauncher.exe'), '');
+  assert.match((await find()).cmd, /MinecraftLauncher\.exe$/);
 });

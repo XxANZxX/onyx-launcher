@@ -1,6 +1,8 @@
 {
   "name": "Оникс",
-  "manifestUrls": [],
+  "manifestUrls": [
+    "https://raw.githubusercontent.com/XxANZxX/onyx-launcher/main/server/launcher.json"
+  ],
   "microsoftClientId": "",
   "links": {}
 }

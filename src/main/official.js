@@ -45,23 +45,41 @@ async function hasAny(root) {
   return false;
 }
 
-async function openOfficial() {
-  const run = (cmd, args) => new Promise((resolve) => {
+const STORE_APP = 'Microsoft.4297127D64EC6_8wekyb3d8bbwe';
+
+/** Ищет официальный лаунчер. Возвращает команду запуска или null, если его нет. */
+async function findOfficial({ platform = process.platform, env = process.env, home = os.homedir() } = {}) {
+  const exists = (p) => fsp.stat(p).then(() => true, () => false);
+  if (platform === 'win32') {
+    const files = [
+      path.join('C:\\XboxGames', 'Minecraft Launcher', 'Content', 'Minecraft.exe'),
+      ...[env['ProgramFiles(x86)'], env.ProgramFiles].filter(Boolean)
+        .map((d) => path.join(d, 'Minecraft Launcher', 'MinecraftLauncher.exe')),
+    ];
+    for (const f of files) if (await exists(f)) return { cmd: f, args: [] };
+    // explorer.exe не сообщает об ошибке, если приложения нет, поэтому сначала проверяем его папку.
+    const local = env.LOCALAPPDATA || path.join(home, 'AppData', 'Local');
+    if (await exists(path.join(local, 'Packages', STORE_APP))) return { cmd: 'explorer.exe', args: [`shell:AppsFolder\\${STORE_APP}!Minecraft`] };
+    return null;
+  }
+  if (platform === 'darwin') {
+    for (const d of ['/Applications', path.join(home, 'Applications')]) {
+      if (await exists(path.join(d, 'Minecraft.app'))) return { cmd: 'open', args: [path.join(d, 'Minecraft.app')] };
+    }
+    return null;
+  }
+  for (const d of (env.PATH || '').split(':').filter(Boolean)) {
+    if (await exists(path.join(d, 'minecraft-launcher'))) return { cmd: path.join(d, 'minecraft-launcher'), args: [] };
+  }
+  return null;
+}
+
+function openOfficial({ cmd, args }) {
+  return new Promise((resolve) => {
     const p = spawn(cmd, args, { detached: true, stdio: 'ignore' });
     p.once('error', () => resolve(false));
     p.once('spawn', () => { p.unref(); resolve(true); });
   });
-  if (process.platform === 'win32') {
-    const pf86 = process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)';
-    const candidates = [
-      'C:\\XboxGames\\Minecraft Launcher\\Content\\Minecraft.exe',
-      path.join(pf86, 'Minecraft Launcher', 'MinecraftLauncher.exe'),
-    ];
-    for (const c of candidates) if (await fsp.stat(c).catch(() => null)) return run(c, []);
-    return run('explorer.exe', ['shell:AppsFolder\\Microsoft.4297127D64EC6_8wekyb3d8bbwe!Minecraft']);
-  }
-  if (process.platform === 'darwin') return run('open', ['-a', 'Minecraft']);
-  return run('minecraft-launcher', []);
 }
 
 /** Список серверов в игре. Файл создаём, только если его ещё нет. */
@@ -76,4 +94,4 @@ async function writeServersDat(gameDir, server) {
   await fsp.writeFile(path.join(gameDir, 'servers.dat'), root, { flag: 'wx' }).catch((e) => { if (e.code !== 'EEXIST') throw e; });
 }
 
-module.exports = { officialRoot, writeProfile, openOfficial, writeServersDat };
+module.exports = { officialRoot, writeProfile, findOfficial, openOfficial, writeServersDat };

@@ -116,13 +116,19 @@ async function play(serverId, { force = false, start = true } = {}) {
   const server = findServer(serverId);
   const mode = launchWith();
   if (mode === 'onyx' && start && !session) throw new Error('Сначала войди в аккаунт');
+  const launcherApp = mode === 'official' && start ? await official.findOfficial() : null;
+  if (mode === 'official' && start && !launcherApp) {
+    throw Object.assign(new Error('Не найден официальный лаунчер Minecraft, без него игра не откроется. Установи его, войди в свой аккаунт и нажми «Играть» ещё раз.'), { code: 'no-official' });
+  }
 
+  if (job) throw new Error('Уже идёт установка');
   const controller = new AbortController();
   const { signal } = controller;
   job = { serverId, controller };
   settings.lastServer = serverId;
   saveSettings();
   pushState();
+  log(`Запуск ${serverId}: ${server.minecraft}, ${server.loader.type} ${server.loader.version}, способ ${mode}`);
 
   const stages = [
     'minecraft',
@@ -154,7 +160,8 @@ async function play(serverId, { force = false, start = true } = {}) {
     send('progress', { serverId, stage: 'start', index: stages.length, count: stages.length, value: 1, total: 1 });
     if (mode === 'official') {
       await official.writeProfile({ root, server, projectName: config.name, versionId, gameDir, memory: memoryFor(server) });
-      if (!(await official.openOfficial())) throw new Error('Профиль готов, но официальный лаунчер не найден. Установи его с minecraft.net.');
+      if (!(await official.openOfficial(launcherApp))) throw new Error('Профиль готов, но официальный лаунчер не открылся. Открой его сам и выбери профиль.');
+      log(`Профиль ${versionId} готов, открыт официальный лаунчер: ${launcherApp.cmd}`);
       return { done: 'official', moved };
     }
 
