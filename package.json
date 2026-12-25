@@ -1,0 +1,71 @@
+{
+  "name": "onyx-launcher",
+  "productName": "Onyx Launcher",
+  "version": "1.0.0",
+  "description": "Лаунчер Minecraft-проекта «Оникс»",
+  "author": "Onyx",
+  "license": "MIT",
+  "private": true,
+  "main": "src/main/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/unit.test.js test/install.test.js",
+    "manifest": "node tools/make-manifest.js",
+    "dist": "electron-builder --win"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  },
+  "dependencies": {
+    "@xmcl/core": "2.15.1",
+    "@xmcl/installer": "6.1.2",
+    "@xmcl/unzip": "2.1.2",
+    "undici": "7.2.3"
+  },
+  "build": {
+    "appId": "net.onyx.launcher",
+    "productName": "Onyx Launcher",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**/*",
+      "package.json",
+      "!node_modules/**/*.{ts,map,md}"
+    ],
+    "extraResources": [
+      {
+        "from": "resources",
+        "to": ".",
+        "filter": [
+          "*.json"
+        ]
+      }
+    ],
+    "electronLanguages": [
+      "ru",
+      "en-US"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "shortcutName": "Оникс",
+      "artifactName": "OnyxLauncher-Setup-${version}.${ext}",
+      "deleteAppDataOnUninstall": false
+    },
+    "publish": null
+  }
+}

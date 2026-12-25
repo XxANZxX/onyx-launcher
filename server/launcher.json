@@ -1,0 +1,19 @@
+{
+  "format": 1,
+  "servers": [
+    {
+      "id": "onyx",
+      "name": "Оникс",
+      "tagline": "Чистый Minecraft без модов.",
+      "address": "",
+      "minecraft": "1.20.1",
+      "loader": { "type": "vanilla" },
+      "memory": 4096,
+      "pack": "packs/onyx/pack.json",
+      "stone": { "seed": 21, "accent": "#f0a24a" }
+    }
+  ],
+  "news": [
+    { "title": "Лаунчер запущен", "date": "2026-12-26", "text": "Новости меняются в файле server/launcher.json." }
+  ]
+}

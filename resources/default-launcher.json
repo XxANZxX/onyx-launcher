@@ -1,0 +1,22 @@
+{
+  "format": 1,
+  "servers": [
+    {
+      "id": "onyx",
+      "name": "Оникс",
+      "tagline": "Чистый Minecraft без модов.",
+      "address": "",
+      "minecraft": "1.20.1",
+      "loader": { "type": "vanilla" },
+      "memory": 4096,
+      "stone": { "seed": 21, "accent": "#f0a24a" }
+    }
+  ],
+  "news": [
+    {
+      "title": "Адрес файлов ещё не указан",
+      "date": "",
+      "text": "Здесь появятся новости из launcher.json, когда в настройках сборки будет ссылка на него."
+    }
+  ]
+}

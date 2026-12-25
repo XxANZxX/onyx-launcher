@@ -1,0 +1,22 @@
+name: Собрать лаунчер
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - name: Вписать адрес этого репозитория, если свой не указан
+        run: node tools/set-source.js "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_REF_NAME/server/launcher.json"
+      - run: npm run dist
+      - name: Выложить в релизы
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          TAG="v$(node -p "require('./package.json').version")"
+          gh release create "$TAG" dist/*.exe --title "$TAG" --notes "" || gh release upload "$TAG" dist/*.exe --clobber

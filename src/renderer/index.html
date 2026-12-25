@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' https: data:">
+<title>Оникс</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<canvas id="stone" width="1080" height="1080" aria-hidden="true"></canvas>
+<div id="backdrop" aria-hidden="true" hidden></div>
+
+<header class="bar">
+  <nav class="tabs" aria-label="Разделы">
+    <button data-view="home" aria-current="page">Играть</button>
+    <button data-view="news">Новости</button>
+    <button data-view="settings">Настройки</button>
+  </nav>
+  <div class="bar-right">
+    <button id="account" class="account" hidden></button>
+    <div class="window-buttons">
+      <button id="win-min" aria-label="Свернуть"><svg viewBox="0 0 12 12"><path d="M1 6h10"/></svg></button>
+      <button id="win-close" aria-label="Закрыть"><svg viewBox="0 0 12 12"><path d="M1.5 1.5l9 9m0-9l-9 9"/></svg></button>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section id="view-home" class="view home">
+    <div class="intro">
+      <h1 id="title"></h1>
+      <p id="tagline" class="tagline"></p>
+      <p class="facts"><span id="online"></span><span id="build"></span></p>
+    </div>
+    <div class="action">
+      <button id="play" class="play">Играть</button>
+      <div id="progress" class="progress" hidden>
+        <div class="progress-text"><strong id="stage"></strong><span id="percent"></span></div>
+        <div class="track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-labelledby="stage"><i id="fill"></i></div>
+        <button id="cancel" class="link">Отменить</button>
+      </div>
+      <p id="hint" class="hint"></p>
+    </div>
+    <div class="foot">
+      <div id="servers" class="servers" role="group" aria-label="Серверы" hidden></div>
+      <button id="latest" class="latest" hidden><span id="latest-title"></span><time id="latest-date"></time></button>
+    </div>
+  </section>
+
+  <section id="view-news" class="view scroll" hidden>
+    <h2>Новости</h2>
+    <div id="news-list"></div>
+  </section>
+
+  <section id="view-settings" class="view scroll" hidden>
+    <h2>Настройки</h2>
+    <div id="settings-list"></div>
+  </section>
+</main>
+
+<div id="notice" class="notice" role="alert" hidden>
+  <p id="notice-text"></p>
+  <button id="notice-action" class="link" hidden></button>
+  <button id="notice-close" class="link">Закрыть</button>
+</div>
+
+<script src="stone.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
