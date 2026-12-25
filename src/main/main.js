@@ -75,8 +75,9 @@ function customServer() {
   };
 }
 const skins = new SkinLibrary(userFile('skins'));
-/** Офлайн доступен, если лаунчер уже видел у игрока купленную игру. */
-const offlineActive = () => settings.offline.enabled && !!session && auth.validName(settings.offline.name);
+/** Ник выбирается заранее, а играть с ним можно, когда лаунчер один раз увидел купленную игру. */
+const offlineChosen = () => settings.offline.enabled && auth.validName(settings.offline.name);
+const offlineActive = () => offlineChosen() && !!session;
 
 // ---------- Аккаунт ----------
 
@@ -111,7 +112,7 @@ function state() {
     canLogin: !!clientId(),
     launchWith: launchWith(),
     account: session && { name: session.name, uuid: session.uuid },
-    offline: offlineActive() ? settings.offline.name : '',
+    offline: offlineChosen() ? settings.offline.name : '',
     launcher: launcher && { ...launcher, servers: [...launcher.servers, customServer()] },
     settings,
     maxMemory,
@@ -265,10 +266,7 @@ handle('settings', (patch) => {
   if (['onyx', 'official'].includes(p.launchWith)) settings.launchWith = p.launchWith;
   if (p.offline) {
     const name = String(p.offline.name || '').trim();
-    if (p.offline.enabled) {
-      if (!session) throw new Error('Сначала один раз войди через Microsoft');
-      if (!auth.validName(name)) throw new Error('Ник: от 3 до 16 символов, только латинские буквы, цифры и _');
-    }
+    if (p.offline.enabled && !auth.validName(name)) throw new Error('Ник: от 3 до 16 символов, только латинские буквы, цифры и _');
     settings.offline = { enabled: !!p.offline.enabled, name: auth.validName(name) ? name : settings.offline.name };
   }
   if (p.custom) {

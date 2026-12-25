@@ -94,9 +94,10 @@ function render() {
   $('progress').hidden = !busy;
   $('hint').hidden = busy;
   $('play').disabled = playing || (!!state.job && !busy);
-  $('play').textContent = playing ? 'Игра запущена' : needLogin ? 'Войти и играть' : 'Играть';
+  $('play').textContent = playing ? 'Игра запущена' : needLogin && !state.offline ? 'Войти и играть' : 'Играть';
   $('hint').textContent = state.job && !busy ? 'Дождись, пока установится другой сервер.'
-    : official ? 'Подготовим сборку и откроем официальный лаунчер Minecraft.'
+    : official ? `Подготовим сборку и откроем официальный лаунчер Minecraft.${state.offline ? ' Ник в игре будет как в аккаунте.' : ''}`
+    : state.offline && needLogin ? 'При первом запуске один раз войди через Microsoft. Потом ник работает и без интернета.'
     : state.offline ? 'Офлайн-режим: зайти можно только на серверы без проверки аккаунта.' : '';
 
   const many = servers.length > 1;
@@ -211,18 +212,7 @@ function renderAccount() {
   const setOffline = (enabled) => { const name = nick.value; nick.blur(); return save({ offline: { enabled, name } }); };
   const turnOn = async () => {
     if (!okNick()) { notice('Ник: от 3 до 16 символов, только латинские буквы, цифры и _'); nick.focus(); return; }
-    if (state.account) { await setOffline(true); return; }
-    const name = nick.value;
-    await setOffline(false); // ник сохраняем в любом случае
-    if (state.canLogin) {
-      notice(`Ник ${name} сохранён. Осталось один раз войти через Microsoft.`, 'Войти', async () => {
-        if (await login()) await save({ offline: { enabled: true, name } });
-      });
-    } else {
-      const guide = state.links.loginGuide;
-      notice(`Ник ${name} сохранён. Офлайн-режим включится после первого входа через Microsoft, а вход пока не подключён.`,
-        guide ? 'Как подключить' : '', () => onyx.openLink(guide));
-    }
+    await setOffline(true);
   };
   nick.onkeydown = (e) => { if (e.key === 'Enter') turnOn(); };
   // Сохраняем без перерисовки, иначе кнопка рядом сменится прямо под курсором.
@@ -230,10 +220,10 @@ function renderAccount() {
     if (!okNick()) return;
     try { state = await onyx.settings({ offline: { enabled: !!state.offline, name: nick.value } }); $('account').textContent = accountText(); } catch { /* покажем при включении */ }
   };
-  rows.push(row('Офлайн-режим', state.account
-    ? 'Игра с любым ником: в одиночку, по локальной сети и на серверах без проверки аккаунта.'
-    : 'Игра с любым ником. Ник можно вписать сейчас, а включить режим после первого входа через Microsoft: так лаунчер видит, что игра куплена.',
-  nick, state.offline ? button('Выключить', () => setOffline(false)) : button('Включить', turnOn)));
+  const about = state.account ? 'Игра с любым ником: в одиночку, по локальной сети и на серверах без проверки аккаунта.'
+    : state.canLogin ? 'Игра с любым ником. При первом запуске лаунчер один раз попросит войти через Microsoft, чтобы увидеть, что игра куплена.'
+    : 'Игра с любым ником. Заработает, когда админ подключит вход через Microsoft. Пока в игре будет ник твоего аккаунта.';
+  rows.push(row('Офлайн-режим', about, nick, state.offline ? button('Убрать ник', () => setOffline(false)) : button('Выбрать ник', turnOn)));
   $('account-list').replaceChildren(...rows);
 }
 
